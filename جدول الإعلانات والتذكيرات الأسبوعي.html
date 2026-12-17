@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>جدول الإعلانات والتذكيرات الأسبوعي</title>
+    <!-- تحميل خط Tajawal و Cairo لخطوط عربية عصرية -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <!-- تحميل Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        cairo: ['Cairo', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            open: '#10b981',
+                            openDark: '#059669',
+                            off: '#f43f5e',
+                            offDark: '#e11d48',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            font-family: 'Cairo', sans-serif;
+            background: linear-gradient(135deg, #f0f4f8 0%, #e2e8f0 100%);
+            min-height: 100vh;
+        }
+        .glass-card {
+            background: rgba(255, 255, 255, 0.85);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.6);
+            box-shadow: 0 10px 30px -5px rgba(15, 23, 42, 0.08);
+        }
+        .pulse-dot {
+            animation: pulse-ring 2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+        }
+        @keyframes pulse-ring {
+            0% { transform: scale(0.95); opacity: 0.9; }
+            50% { transform: scale(1.15); opacity: 0.5; }
+            100% { transform: scale(0.95); opacity: 0.9; }
+        }
+        /* إخفاء شريط التمرير في بعض العناصر مع إبقاء الوظيفة */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased pb-12">
+
+    <!-- حاوية الرسائل المنبثقة (Toast Notification) بدلاً من alert() -->
+    <div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 hidden transition-all duration-300 transform translate-y-4 opacity-0">
+        <div class="bg-slate-900 text-white px-6 py-3 rounded-2xl shadow-xl flex items-center gap-3 text-sm font-semibold">
+            <span id="toast-icon">✅</span>
+            <span id="toast-message">تم التنفيذ بنجاح</span>
+        </div>
+    </div>
+
+    <!-- الشريط العلوي -->
+    <header class="w-full pt-6 pb-4 px-4 sm:px-6 lg:px-8 max-w-5xl mx-auto">
+        <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center shadow-lg shadow-emerald-500/20">
+                    <!-- أيقونة إعلان SVG -->
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z" />
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">جدول الإعلانات الأسبوعي</h1>
+                    <p id="current-date-display" class="text-xs sm:text-sm text-slate-500 font-medium mt-0.5">جاري تحميل التاريخ...</p>
+                </div>
+            </div>
+
+            <!-- أزرار التحكم بالتنبيهات والصوت -->
+            <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                <button id="btn-notify" onclick="requestNotificationPermission()" class="flex-1 sm:flex-initial flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-sm font-bold shadow-sm transition active:scale-95">
+                    <span id="notify-icon">🔔</span>
+                    <span id="notify-text">تفعيل التنبيهات</span>
+                </button>
+                <button onclick="playNotificationChime()" class="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-sm font-bold shadow-sm transition active:scale-95" title="تجربة صوت التنبيه">
+                    <span>🔊</span>
+                    <span>تجربة الصوت</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
+
+        <!-- القسم الأول: بطاقة حالة اليوم + العداد التنازلي -->
+        <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            
+            <!-- بطاقة حالة اليوم -->
+            <div id="today-status-card" class="lg:col-span-7 glass-card rounded-3xl p-6 sm:p-8 flex flex-col justify-between relative overflow-hidden transition-all duration-300">
+                <!-- شريط علوي لوني يتغير ديناميكياً -->
+                <div id="status-accent-bar" class="absolute top-0 right-0 left-0 h-2 bg-emerald-500"></div>
+
+                <div>
+                    <div class="flex items-center justify-between gap-2 mb-4">
+                        <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-700">
+                            <span>اليوم:</span>
+                            <span id="today-name">...</span>
+                        </span>
+                        <span id="today-badge" class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-extrabold bg-emerald-100 text-emerald-700">
+                            <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 pulse-dot"></span>
+                            <span id="today-badge-text">مفتوح - نشط</span>
+                        </span>
+                    </div>
+
+                    <h2 id="today-headline" class="text-2xl sm:text-3xl font-extrabold text-slate-900 mb-3">
+                        افتح الإعلان والرد على الناس 📢
+                    </h2>
+                    <p id="today-description" class="text-slate-600 text-sm sm:text-base leading-relaxed">
+                        اليوم من أيام العمل النشطة. يرجى التأكد من فتح الإعلان والرد على جميع استفسارات العملاء كل 12 ساعة.
+                    </p>
+                </div>
+
+                <!-- أزرار المشاركة السريعة داخل بطاقة اليوم -->
+                <div class="mt-8 pt-6 border-t border-slate-200/70 flex flex-wrap gap-3">
+                    <button onclick="shareOnWhatsApp('today')" class="flex-1 min-w-[160px] flex items-center justify-center gap-2 bg-[#25D366] hover:bg-[#1ebe5d] text-white font-bold py-3 px-5 rounded-2xl shadow-md shadow-green-500/20 transition active:scale-95 text-sm">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
+                            <path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946.003-6.556 5.338-11.891 11.893-11.891 3.181.001 6.167 1.24 8.413 3.488 2.245 2.248 3.481 5.236 3.48 8.414-.003 6.557-5.338 11.892-11.893 11.892-1.99-.001-3.951-.5-5.688-1.448l-6.305 1.654zm6.597-3.807c1.676.995 3.276 1.591 5.392 1.592 5.448 0 9.886-4.434 9.889-9.885.002-5.462-4.415-9.89-9.881-9.892-5.452 0-9.887 4.434-9.889 9.884-.001 2.225.651 3.891 1.746 5.634l-.999 3.648 3.742-.981z"/>
+                        </svg>
+                        <span>مشاركة عبر واتساب</span>
+                    </button>
+                    <button onclick="copyScheduleText('all')" class="flex-1 min-w-[160px] flex items-center justify-center gap-2 bg-slate-800 hover:bg-slate-900 text-white font-bold py-3 px-5 rounded-2xl shadow-md transition active:scale-95 text-sm">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                        </svg>
+                        <span>نسخ الجدول للملاحظات</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- بطاقة العداد التنازلي (12 ساعة) -->
+            <div class="lg:col-span-5 glass-card rounded-3xl p-6 sm:p-8 flex flex-col justify-between">
+                <div>
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="text-lg font-extrabold text-slate-900 flex items-center gap-2">
+                            <span>⏱️</span>
+                            <span>التذكير القادم (كل 12 ساعة)</span>
+                        </h3>
+                    </div>
+
+                    <!-- عرض الوقت -->
+                    <div id="timer-container" class="bg-slate-900 text-white rounded-2xl p-6 text-center shadow-inner my-4">
+                        <div class="text-xs text-slate-400 font-semibold mb-2" id="timer-label">الوقت المتبقي للتذكير القادم</div>
+                        <div id="countdown-display" class="text-4xl sm:text-5xl font-extrabold tracking-widest font-mono text-emerald-400" dir="ltr">
+                            12:00:00
+                        </div>
+                    </div>
+
+                    <p id="timer-hint" class="text-xs text-slate-500 text-center leading-relaxed">
+                        اضغط على "تأكيد الفتح وإعادة الضبط" في كل مرة تفتح فيها الإعلان ليبدأ عداد الـ 12 ساعة من جديد.
+                    </p>
+                </div>
+
+                <div class="mt-6 flex flex-col gap-2">
+                    <button id="btn-reset-timer" onclick="resetTwelveHourTimer()" class="w-full py-3.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-lg shadow-emerald-600/20 transition active:scale-95 text-sm flex items-center justify-center gap-2">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                        </svg>
+                        <span>تأكيد الفتح وإعادة ضبط 12 ساعة</span>
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- القسم الثاني: الجدول الأسبوعي الكامل -->
+        <section class="glass-card rounded-3xl p-5 sm:p-8">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
+                <div>
+                    <h2 class="text-xl font-extrabold text-slate-900">الجدول الأسبوعي الكامل</h2>
+                    <p class="text-xs sm:text-sm text-slate-500 mt-1">تمييز تلقائي لليوم الحالي مع تفاصيل الإجراء والتكرار</p>
+                </div>
+                <button onclick="shareOnWhatsApp('all')" class="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs sm:text-sm font-bold transition">
+                    <span>📤 إرسال الجدول كاملاً بالواتساب</span>
+                </button>
+            </div>
+
+            <!-- قائمة الأيام المتجاوبة -->
+            <div id="schedule-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                <!-- سيتم توليد البطاقات بواسطة JavaScript -->
+            </div>
+        </section>
+
+        <!-- تذييل بسيط مع ملاحظة للمستخدم -->
+        <footer class="text-center text-xs text-slate-500 pt-2 pb-6">
+            <p>يتم حفظ توقيت العداد تلقائياً في متصفحك. يمكنك مشاركة الرابط أو نسخ النص ولصقه في ملاحظات سامسونج أو تذكيرات جوالك.</p>
+        </footer>
+    </main>
+
+    <script>
+        // تعريف الجدول الأسبوعي الكامل (السبت إلى الجمعة)
+        // ملاحظة: في JavaScript، getDay() يرجع: 0 = الأحد, 1 = الإثنين, 2 = الثلاثاء, 3 = الأربعاء, 4 = الخميس, 5 = الجمعة, 6 = السبت
+        const WEEKLY_SCHEDULE = [
+            {
+                dayIndex: 6,
+                name: 'السبت',
+                status: 'open',
+                action: 'فتح الإعلان والرد على الناس 📢',
+                reminder: 'تذكير كل 12 ساعة',
+                description: 'يوم عمل نشط: تأكد من تفعيل الإعلان ومتابعة رسائل وتعليقات الناس.'
+            },
+            {
+                dayIndex: 0,
+                name: 'الأحد',
+                status: 'open',
+                action: 'فتح الإعلان والرد على الناس 📢',
+                reminder: 'تذكير كل 12 ساعة',
+                description: 'يوم عمل نشط: استمر في فتح الإعلان والرد على الاستفسارات كل 12 ساعة.'
+            },
+            {
+                dayIndex: 1,
+                name: 'الإثنين',
+                status: 'off',
+                action: 'إجازة - قفل الإعلان 🛑',
+                reminder: 'تذكير واحد فقط',
+                description: 'اليوم إجازة من الإعلانات. يرجى إيقاف الإعلان مؤقتاً وأخذ قسط من الراحة.'
+            },
+            {
+                dayIndex: 2,
+                name: 'الثلاثاء',
+                status: 'open',
+                action: 'فتح الإعلان والرد على الناس 📢',
+                reminder: 'تذكير كل 12 ساعة',
+                description: 'يوم عمل نشط: أعد فتح الإعلان وابدأ بمتابعة الطلبات الجديدة.'
+            },
+            {
+                dayIndex: 3,
+                name: 'الأربعاء',
+                status: 'open',
+                action: 'فتح الإعلان والرد على الناس 📢',
+                reminder: 'تذكير كل 12 ساعة',
+                description: 'يوم عمل نشط: تأكد من استمرار الإعلان والرد السريع على الناس.'
+            },
+            {
+                dayIndex: 4,
+                name: 'الخميس',
+                status: 'off',
+                action: 'إجازة - قفل الإعلان 🛑',
+                reminder: 'تذكير واحد فقط',
+                description: 'بداية إجازة نهاية الأسبوع. يرجى قفل الإعلان.'
+            },
+            {
+                dayIndex: 5,
+                name: 'الجمعة',
+                status: 'off',
+                action: 'إجازة - قفل الإعلان 🛑',
+                reminder: 'تذكير واحد فقط',
+                description: 'جمعة مباركة! اليوم إجازة والإعلان مغلق حتى يوم السبت.'
+            }
+        ];
+
+        const TWELVE_HOURS_MS = 12 * 60 * 60 * 1000;
+        const STORAGE_KEY_TARGET = 'ads_reminder_target_time';
+        let timerInterval = null;
+        let currentDayInfo = null;
+
+        // دالة لإظهار رسالة منبثقة أنيقة (Toast) بدلاً من alert()
+        function showToast(message, icon = '✅') {
+            const toast = document.getElementById('toast');
+            const toastMsg = document.getElementById('toast-message');
+            const toastIcon = document.getElementById('toast-icon');
+            
+            toastMsg.textContent = message;
+            toastIcon.textContent = icon;
+            
+            toast.classList.remove('hidden', 'translate-y-4', 'opacity-0');
+            toast.classList.add('translate-y-0', 'opacity-100');
+            
+            setTimeout(() => {
+                toast.classList.remove('translate-y-0', 'opacity-100');
+                toast.classList.add('translate-y-4', 'opacity-0');
+                setTimeout(() => toast.classList.add('hidden'), 300);
+            }, 3000);
+        }
+
+        // توليد صوت تنبيه لطيف باستخدام Web Audio API بدون ملفات خارجية
+        function playNotificationChime() {
+            try {
+                const AudioContext = window.AudioContext || window.webkitAudioContext;
+                const ctx = new AudioContext();
+                
+                const notes = [523.25, 659.25, 783.99]; // نغمة C5, E5, G5
+                notes.forEach((freq, i) => {
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(freq, ctx.currentTime + i * 0.12);
+                    
+                    gain.gain.setValueAtTime(0.001, ctx.currentTime + i * 0.12);
+                    gain.gain.exponentialRampToValueAtTime(0.2, ctx.currentTime + i * 0.12 + 0.05);
+                    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.12 + 0.5);
+                    
+                    osc.connect(gain);
+                    gain.connect(ctx.destination);
+                    
+                    osc.start(ctx.currentTime + i * 0.12);
+                    osc.stop(ctx.currentTime + i * 0.12 + 0.55);
+                });
+                showToast('تم تشغيل صوت التنبيه', '🔊');
+            } catch (err) {
+                console.error('Audio API Error:', err);
+                showToast('المتصفح لا يدعم تشغيل الصوت تلقائياً', '⚠️');
+            }
+        }
+
+        // طلب صلاحية إشعارات المتصفح
+        function requestNotificationPermission() {
+            if (!('Notification' in window)) {
+                showToast('متصفحك لا يدعم إشعارات النظام', '⚠️');
+                return;
+            }
+            Notification.requestPermission().then(permission => {
+                updateNotificationButtonUI();
+                if (permission === 'granted') {
+                    showToast('تم تفعيل إشعارات المتصفح بنجاح!', '🔔');
+                    new Notification('جدول الإعلانات والتذكيرات', {
+                        body: `مرحباً! تم تفعيل التنبيهات. حالة اليوم (${currentDayInfo.name}): ${currentDayInfo.action}`,
+                    });
+                } else {
+                    showToast('لم يتم السماح بالإشعارات من إعدادات المتصفح', '⚠️');
+                }
+            });
+        }
+
+        // تحديث شكل زر الإشعارات حسب الصلاحية الحالية
+        function updateNotificationButtonUI() {
+            const btnText = document.getElementById('notify-text');
+            const btnIcon = document.getElementById('notify-icon');
+            if ('Notification' in window && Notification.permission === 'granted') {
+                btnText.textContent = 'التنبيهات مفعّلة';
+                btnIcon.textContent = '✅';
+            } else {
+                btnText.textContent = 'تفعيل التنبيهات';
+                btnIcon.textContent = '🔔';
+            }
+        }
+
+        // إرسال إشعار فعلي عند انتهاء العداد
+        function triggerReminderAlert() {
+            playNotificationChime();
+            if ('Notification' in window && Notification.permission === 'granted') {
+                new Notification('⏰ حان وقت تذكير الإعلان!', {
+                    body: currentDayInfo.status === 'open' 
+                        ? 'مضت 12 ساعة: يرجى فتح الإعلان والرد على الناس 📢'
+                        : 'اليوم إجازة: تأكد من قفل الإعلان 🛑',
+                });
+            }
+            showToast('حان موعد التذكير! يرجى التحقق من الإعلان', '⏰');
+        }
+
+        // تهيئة التاريخ وحالة اليوم الحالي
+        function initTodayAndSchedule() {
+            const now = new Date();
+            const dayIndex = now.getDay();
+            
+            // عرض التاريخ الميلادي بالعربية
+            const dateStr = now.toLocaleDateString('ar-SA', {
+                weekday: 'long',
+                year: 'numeric',
+                month: 'long',
+                day: 'numeric'
+            });
+            document.getElementById('current-date-display').textContent = dateStr;
+
+            // إيجاد بيانات اليوم الحالي
+            currentDayInfo = WEEKLY_SCHEDULE.find(d => d.dayIndex === dayIndex);
+
+            // تحديث بطاقة حالة اليوم
+            const accentBar = document.getElementById('status-accent-bar');
+            const badge = document.getElementById('today-badge');
+            const badgeText = document.getElementById('today-badge-text');
+            const todayName = document.getElementById('today-name');
+            const headline = document.getElementById('today-headline');
+            const desc = document.getElementById('today-description');
+            const countdownDisplay = document.getElementById('countdown-display');
+            const timerLabel = document.getElementById('timer-label');
+            const timerHint = document.getElementById('timer-hint');
+
+            todayName.textContent = currentDayInfo.name;
+            headline.textContent = currentDayInfo.action;
+            desc.textContent = currentDayInfo.description;
+
+            if (currentDayInfo.status === 'open') {
+                accentBar.className = 'absolute top-0 right-0 left-0 h-2 bg-emerald-500';
+                badge.className = 'inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-extrabold bg-emerald-100 text-emerald-700';
+                badge.innerHTML = `<span class="w-2.5 h-2.5 rounded-full bg-emerald-500 pulse-dot"></span><span>مفتوح - نشط</span>`;
+                countdownDisplay.className = 'text-4xl sm:text-5xl font-extrabold tracking-widest font-mono text-emerald-400';
+                timerLabel.textContent = 'الوقت المتبقي للتذكير القادم (كل 12 ساعة)';
+                timerHint.textContent = 'اضغط على "تأكيد الفتح وإعادة ضبط 12 ساعة" في كل مرة تفتح فيها الإعلان ليبدأ العد من جديد.';
+            } else {
+                accentBar.className = 'absolute top-0 right-0 left-0 h-2 bg-rose-500';
+                badge.className = 'inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-extrabold bg-rose-100 text-rose-700';
+                badge.innerHTML = `<span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span><span>إجازة - مغلق</span>`;
+                countdownDisplay.className = 'text-4xl sm:text-5xl font-extrabold tracking-widest font-mono text-rose-400';
+                timerLabel.textContent = 'اليوم إجازة - يمكنك ضبط عداد اختياري للمتابعة';
+                timerHint.textContent = 'لا حاجة لفتح الإعلان اليوم. سيتم تذكيرك مرة واحدة بقفل الإعلان.';
+            }
+
+            // توليد بطاقات الجدول الأسبوعي
+            const grid = document.getElementById('schedule-grid');
+            grid.innerHTML = '';
+
+            WEEKLY_SCHEDULE.forEach(item => {
+                const isToday = item.dayIndex === dayIndex;
+                const isOpen = item.status === 'open';
+
+                const card = document.createElement('div');
+                card.className = `rounded-2xl p-5 border transition-all duration-200 ${
+                    isToday
+                        ? (isOpen 
+                            ? 'bg-emerald-50/90 border-emerald-400 ring-2 ring-emerald-400/30 shadow-md' 
+                            : 'bg-rose-50/90 border-rose-400 ring-2 ring-rose-400/30 shadow-md')
+                        : 'bg-white/70 border-slate-200/80 hover:border-slate-300 hover:bg-white'
+                }`;
+
+                card.innerHTML = `
+                    <div class="flex items-center justify-between mb-3">
+                        <div class="flex items-center gap-2">
+                            <span class="font-extrabold text-base text-slate-900">${item.name}</span>
+                            ${isToday ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-900 text-white">اليوم</span>' : ''}
+                        </div>
+                        <span class="text-xs font-bold px-2.5 py-1 rounded-full ${
+                            isOpen 
+                                ? 'bg-emerald-100 text-emerald-700' 
+                                : 'bg-rose-100 text-rose-700'
+                        }">
+                            ${isOpen ? 'مفتوح 📢' : 'إجازة 🛑'}
+                        </span>
+                    </div>
+                    <p class="text-sm font-bold text-slate-800 mb-1.5">${item.action}</p>
+                    <p class="text-xs text-slate-500 flex items-center gap-1.5">
+                        <span>⏰</span>
+                        <span>${item.reminder}</span>
+                    </p>
+                `;
+                grid.appendChild(card);
+            });
+        }
+
+        // إدارة العداد التنازلي (12 ساعة)
+        function initTimer() {
+            let targetTime = localStorage.getItem(STORAGE_KEY_TARGET);
+            const now = Date.now();
+
+            if (!targetTime || isNaN(targetTime) || Number(targetTime) <= now) {
+                targetTime = now + TWELVE_HOURS_MS;
+                localStorage.setItem(STORAGE_KEY_TARGET, targetTime);
+            } else {
+                targetTime = Number(targetTime);
+            }
+
+            if (timerInterval) clearInterval(timerInterval);
+
+            const updateDisplay = () => {
+                const remaining = targetTime - Date.now();
+                const display = document.getElementById('countdown-display');
+
+                if (remaining <= 0) {
+                    display.textContent = '00:00:00';
+                    clearInterval(timerInterval);
+                    triggerReminderAlert();
+                    return;
+                }
+
+                const hours = Math.floor(remaining / (1000 * 60 * 60));
+                const minutes = Math.floor((remaining % (1000 * 60 * 60)) / (1000 * 60));
+                const seconds = Math.floor((remaining % (1000 * 60)) / 1000);
+
+                display.textContent = 
+                    String(hours).padStart(2, '0') + ':' +
+                    String(minutes).padStart(2, '0') + ':' +
+                    String(seconds).padStart(2, '0');
+            };
+
+            updateDisplay();
+            timerInterval = setInterval(updateDisplay, 1000);
+        }
+
+        // إعادة ضبط العداد لـ 12 ساعة قادمة
+        function resetTwelveHourTimer() {
+            const newTarget = Date.now() + TWELVE_HOURS_MS;
+            localStorage.setItem(STORAGE_KEY_TARGET, newTarget);
+            initTimer();
+            playNotificationChime();
+            showToast('تم تأكيد الفتح وإعادة ضبط العداد لـ 12 ساعة قادمة', '⏱️');
+        }
+
+        // تجهيز نص المشاركة المنظم
+        function getFormattedShareText(type = 'all') {
+            if (type === 'today' && currentDayInfo) {
+                return `📌 *تذكير الإعلان ليوم ${currentDayInfo.name}:*\n` +
+                       `• الحالة: ${currentDayInfo.status === 'open' ? 'مفتوح - نشط 📢' : 'إجازة - مغلق 🛑'}\n` +
+                       `• الإجراء: ${currentDayInfo.action}\n` +
+                       `• التكرار: ${currentDayInfo.reminder}`;
+            }
+
+            return `📅 *جدول الإعلانات والتذكيرات الأسبوعي*\n\n` +
+                   `• السبت والأحد: فتح الإعلان والرد على الناس 📢 (تذكير كل 12 ساعة)\n` +
+                   `• الإثنين: إجازة - قفل الإعلان 🛑 (تذكير واحد)\n` +
+                   `• الثلاثاء والأربعاء: فتح الإعلان والرد على الناس 📢 (تذكير كل 12 ساعة)\n` +
+                   `• الخميس والجمعة: إجازة - قفل الإعلان 🛑 (تذكير واحد)\n\n` +
+                   `حالة اليوم (${currentDayInfo.name}): ${currentDayInfo.action}`;
+        }
+
+        // مشاركة عبر واتساب
+        function shareOnWhatsApp(type = 'today') {
+            const text = getFormattedShareText(type);
+            const url = `https://wa.me/?text=${encodeURIComponent(text)}`;
+            window.open(url, '_blank', 'noopener,noreferrer');
+        }
+
+        // نسخ النص إلى الحافظة باستخدام الطريقة المتوافقة مع جميع البيئات
+        function copyScheduleText(type = 'all') {
+            const text = getFormattedShareText(type);
+            const textarea = document.createElement('textarea');
+            textarea.value = text;
+            textarea.style.position = 'fixed';
+            textarea.style.opacity = '0';
+            document.body.appendChild(textarea);
+            textarea.select();
+            try {
+                document.execCommand('copy');
+                showToast('تم نسخ الجدول! يمكنك لصقه في ملاحظات سامسونج أو أي تطبيق', '📋');
+            } catch (err) {
+                showToast('تعذر النسخ التلقائي، حاول مرة أخرى', '⚠️');
+            }
+            document.body.removeChild(textarea);
+        }
+
+        // تشغيل التطبيق عند تحميل الصفحة
+        window.addEventListener('DOMContentLoaded', () => {
+            initTodayAndSchedule();
+            initTimer();
+            updateNotificationButtonUI();
+        });
+    </script>
+</body>
+</html>
